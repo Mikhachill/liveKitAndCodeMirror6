@@ -1,5 +1,5 @@
-import { createToken, type LiveKitCredentials } from './createToken'
-import { validateTokenParams } from './validate'
+import { createToken, type LiveKitCredentials } from './createToken.ts'
+import { validateTokenParams } from './validate.ts'
 
 export interface TokenResponse {
   status: number

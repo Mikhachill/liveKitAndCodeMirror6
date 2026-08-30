@@ -1,6 +1,6 @@
 import type { Plugin } from 'vite'
-import type { LiveKitCredentials } from './createToken'
-import { handleTokenRequest } from './handleTokenRequest'
+import type { LiveKitCredentials } from './createToken.ts'
+import { handleTokenRequest } from './handleTokenRequest.ts'
 
 export function tokenPlugin(credentials: Partial<LiveKitCredentials>): Plugin {
   return {

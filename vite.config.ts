@@ -1,7 +1,7 @@
 import { defineConfig } from 'vitest/config'
 import { loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
-import { tokenPlugin } from './src/token/vitePlugin'
+import { tokenPlugin } from './src/token/vitePlugin.ts'
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')

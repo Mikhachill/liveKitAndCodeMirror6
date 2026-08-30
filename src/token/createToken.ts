@@ -1,5 +1,5 @@
 import { AccessToken } from 'livekit-server-sdk'
-import type { TokenParams } from './validate'
+import type { TokenParams } from './validate.ts'
 
 export type Role = 'interviewer' | 'candidate'
 
