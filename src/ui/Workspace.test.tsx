@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { StrictMode, type ReactNode } from 'react'
-import { cleanup, render, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as Y from 'yjs'
 import { Awareness } from 'y-protocols/awareness'
+import { RoomEvent } from 'livekit-client'
 
 type Listener = (...args: unknown[]) => void
 
@@ -132,5 +133,59 @@ describe('Workspace — жизненный цикл документа', () => {
     expect(destroyedAwareness).not.toContain(last?.awareness)
     // Awareness всё ещё живая: обновление локального состояния не бросает исключение.
     expect(() => last?.awareness.setLocalStateField('user', { name: 'проверка' })).not.toThrow()
+  })
+})
+
+describe('Workspace — роль участника', () => {
+  it('изначально берёт роль из уже заполненной metadata', async () => {
+    getRoom().localParticipant.metadata = JSON.stringify({ role: 'candidate' })
+    render(<Workspace room="interview-42" />)
+    expect(await screen.findByText('Кандидат')).toBeInTheDocument()
+  })
+
+  it('обновляет роль при подключении, когда metadata появляется позже', async () => {
+    render(<Workspace room="interview-42" />)
+    expect(screen.getByText('Собеседующий')).toBeInTheDocument()
+
+    getRoom().localParticipant.metadata = JSON.stringify({ role: 'candidate' })
+    act(() => getRoom().emit(RoomEvent.Connected))
+
+    expect(await screen.findByText('Кандидат')).toBeInTheDocument()
+  })
+
+  it('обновляет роль при ParticipantMetadataChanged для локального участника', async () => {
+    render(<Workspace room="interview-42" />)
+    expect(screen.getByText('Собеседующий')).toBeInTheDocument()
+
+    getRoom().localParticipant.metadata = JSON.stringify({ role: 'candidate' })
+    act(() =>
+      getRoom().emit(RoomEvent.ParticipantMetadataChanged, undefined, getRoom().localParticipant),
+    )
+
+    expect(await screen.findByText('Кандидат')).toBeInTheDocument()
+  })
+
+  it('не реагирует на ParticipantMetadataChanged чужого участника', async () => {
+    render(<Workspace room="interview-42" />)
+    expect(screen.getByText('Собеседующий')).toBeInTheDocument()
+
+    getRoom().localParticipant.metadata = JSON.stringify({ role: 'candidate' })
+    act(() =>
+      getRoom().emit(RoomEvent.ParticipantMetadataChanged, undefined, {
+        identity: 'кто-то-другой',
+      }),
+    )
+
+    expect(screen.getByText('Собеседующий')).toBeInTheDocument()
+  })
+
+  it('снимает подписку на ParticipantMetadataChanged при размонтировании', async () => {
+    const { unmount } = render(<Workspace room="interview-42" />)
+    await waitFor(() => expect(collabEditorCalls.length).toBeGreaterThan(0))
+    expect(getRoom().listenerCount(RoomEvent.ParticipantMetadataChanged)).toBeGreaterThan(0)
+
+    unmount()
+
+    expect(getRoom().listenerCount(RoomEvent.ParticipantMetadataChanged)).toBe(0)
   })
 })

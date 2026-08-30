@@ -16,6 +16,7 @@ import { LiveKitYjsProvider } from '../sync/provider'
 import { runCode, type RunHandle } from '../runner/runCode'
 import type { Language, RunEvent } from '../runner/types'
 import { parseRole } from '../livekit/role'
+import type { Role } from '../token/createToken'
 import { OutputPanel } from './OutputPanel'
 import { Toolbar } from './Toolbar'
 
@@ -47,7 +48,7 @@ interface CollabDoc {
 
 export function Workspace({ room: roomName }: { room: string }) {
   const room = useRoomContext()
-  const role = parseRole(room.localParticipant.metadata)
+  const [role, setRole] = useState<Role>(() => parseRole(room.localParticipant.metadata))
   const [language, setLanguage] = useState<Language>('javascript')
   const [events, setEvents] = useState<RunEvent[]>([])
   const [running, setRunning] = useState(false)
@@ -82,6 +83,26 @@ export function Workspace({ room: roomName }: { room: string }) {
       awareness.destroy()
       doc.destroy()
       setCollab(null)
+    }
+  }, [room])
+
+  // Роль читается из metadata локального участника. На первом рендере
+  // комната может быть ещё не подключена, metadata пуста — держим роль в
+  // состоянии и обновляем по факту подключения и по изменению metadata.
+  useEffect(() => {
+    const updateRole = () => setRole(parseRole(room.localParticipant.metadata))
+    updateRole()
+    const onMetadataChanged = (
+      _metadata: string | undefined,
+      participant: { identity: string },
+    ): void => {
+      if (participant.identity === room.localParticipant.identity) updateRole()
+    }
+    room.on(RoomEvent.Connected, updateRole)
+    room.on(RoomEvent.ParticipantMetadataChanged, onMetadataChanged)
+    return () => {
+      room.off(RoomEvent.Connected, updateRole)
+      room.off(RoomEvent.ParticipantMetadataChanged, onMetadataChanged)
     }
   }, [room])
 
