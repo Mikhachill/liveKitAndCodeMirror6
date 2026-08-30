@@ -77,6 +77,35 @@ describe('formatValue', () => {
     expect(formatValue(new TypeError('плохой тип'))).toBe('TypeError: плохой тип')
   })
 
+  it('печатает Date в ISO-формате', () => {
+    expect(formatValue(new Date('2024-01-02T03:04:05.000Z'))).toBe('2024-01-02T03:04:05.000Z')
+  })
+
+  it('печатает некорректную Date', () => {
+    expect(formatValue(new Date('не дата'))).toBe('Invalid Date')
+  })
+
+  it('печатает имя конструктора для экземпляра класса', () => {
+    class Точка {
+      constructor(
+        public x: number,
+        public y: number,
+      ) {}
+    }
+    expect(formatValue(new Точка(1, 2))).toBe('Точка { x: 1, y: 2 }')
+  })
+
+  it('печатает имя конструктора для пустого экземпляра класса', () => {
+    class Пусто {}
+    expect(formatValue(new Пусто())).toBe('Пусто {}')
+  })
+
+  it('не добавляет имя конструктора для объекта без прототипа', () => {
+    const object = Object.create(null) as Record<string, unknown>
+    object.a = 1
+    expect(formatValue(object)).toBe('{ a: 1 }')
+  })
+
   it('обрывает циклическую ссылку', () => {
     const цикл: Record<string, unknown> = {}
     цикл.сам = цикл

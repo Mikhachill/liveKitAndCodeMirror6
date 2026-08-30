@@ -29,6 +29,9 @@ function format(value: unknown, depth: number, seen: Set<object>): string {
   const object = value as object
   if (seen.has(object)) return '[Circular]'
   if (value instanceof Error) return `${value.name}: ${value.message}`
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? 'Invalid Date' : value.toISOString()
+  }
   if (depth >= MAX_DEPTH) return Array.isArray(value) ? '[Array]' : '[Object]'
 
   seen.add(object)
@@ -49,8 +52,21 @@ function format(value: unknown, depth: number, seen: Set<object>): string {
     const entries = Object.entries(value as Record<string, unknown>).map(
       ([k, v]) => `${k}: ${format(v, depth + 1, seen)}`,
     )
-    return entries.length === 0 ? '{}' : `{ ${entries.join(', ')} }`
+    const body = entries.length === 0 ? '{}' : `{ ${entries.join(', ')} }`
+    return `${constructorPrefix(value)}${body}`
   } finally {
     seen.delete(object)
   }
+}
+
+/**
+ * Для литералов ({} и Object.create(null)) возвращает пустую строку. Для
+ * экземпляров пользовательских классов — имя конструктора с пробелом, чтобы
+ * console.log(new Point(1, 2)) не выглядел как безымянный { x: 1, y: 2 }.
+ */
+function constructorPrefix(value: object): string {
+  const proto = Object.getPrototypeOf(value) as { constructor?: { name?: string } } | null
+  if (proto === null || proto === Object.prototype) return ''
+  const name = proto.constructor?.name
+  return name ? `${name} ` : ''
 }
