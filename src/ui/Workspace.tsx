@@ -15,6 +15,7 @@ import { LiveKitTransport, type RoomLike } from '../sync/liveKitTransport'
 import { LiveKitYjsProvider } from '../sync/provider'
 import { runCode, type RunHandle } from '../runner/runCode'
 import type { Language, RunEvent } from '../runner/types'
+import { parseRole } from '../livekit/role'
 import { OutputPanel } from './OutputPanel'
 import { Toolbar } from './Toolbar'
 
@@ -41,6 +42,7 @@ function toRoomLike(room: Room): RoomLike {
 
 export function Workspace({ room: roomName }: { room: string }) {
   const room = useRoomContext()
+  const role = parseRole(room.localParticipant.metadata)
   const [language, setLanguage] = useState<Language>('javascript')
   const [events, setEvents] = useState<RunEvent[]>([])
   const [running, setRunning] = useState(false)
@@ -94,6 +96,7 @@ export function Workspace({ room: roomName }: { room: string }) {
     <div className="workspace">
       <Toolbar
         room={roomName}
+        role={role}
         language={language}
         onLanguageChange={setLanguage}
         running={running}

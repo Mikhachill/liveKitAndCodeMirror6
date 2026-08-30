@@ -1,5 +1,7 @@
 import { LANGUAGES, LANGUAGE_LABELS, isLanguage } from '../editor/languages'
 import type { Language } from '../runner/types'
+import type { Role } from '../token/createToken'
+import { ROLE_LABELS } from '../livekit/role'
 
 export interface ToolbarProps {
   room: string
@@ -8,6 +10,7 @@ export interface ToolbarProps {
   running: boolean
   onRun: () => void
   onStop: () => void
+  role: Role
 }
 
 export function Toolbar({
@@ -17,10 +20,12 @@ export function Toolbar({
   running,
   onRun,
   onStop,
+  role,
 }: ToolbarProps) {
   return (
     <header className="toolbar">
       <span className="room">Комната: {room}</span>
+      <span className="role">{ROLE_LABELS[role]}</span>
       <label>
         Язык
         <select

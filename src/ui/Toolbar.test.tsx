@@ -13,6 +13,7 @@ const props = {
   running: false,
   onRun: vi.fn(),
   onStop: vi.fn(),
+  role: 'interviewer' as const,
 }
 
 describe('Toolbar', () => {
@@ -56,5 +57,10 @@ describe('Toolbar', () => {
   it('во время выполнения не даёт менять язык', () => {
     render(<Toolbar {...props} running />)
     expect(screen.getByLabelText('Язык')).toBeDisabled()
+  })
+
+  it('показывает роль участника', () => {
+    render(<Toolbar {...props} role="candidate" />)
+    expect(screen.getByText('Кандидат')).toBeInTheDocument()
   })
 })
