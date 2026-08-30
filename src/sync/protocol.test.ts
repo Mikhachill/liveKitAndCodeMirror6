@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import * as Y from 'yjs'
 import { Awareness } from 'y-protocols/awareness'
 import {
@@ -107,7 +107,10 @@ describe('протокол синхронизации', () => {
   it('мусорные байты не роняют разбор и не портят документ', () => {
     const a = makePeer()
     a.doc.getText('code').insert(0, 'цел')
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     expect(applyMessage(new Uint8Array([0, 255, 255, 255, 7]), a.doc, a.awareness, 'сеть')).toBeNull()
+    expect(warn).toHaveBeenCalled()
+    warn.mockRestore()
     expect(a.doc.getText('code').toString()).toBe('цел')
   })
 
