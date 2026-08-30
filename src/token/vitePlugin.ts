@@ -8,11 +8,18 @@ export function tokenPlugin(credentials: Partial<LiveKitCredentials>): Plugin {
     configureServer(server) {
       server.middlewares.use('/api/token', (req, res) => {
         const url = new URL(req.url ?? '/', 'http://localhost')
-        void handleTokenRequest(url.searchParams, credentials).then(({ status, body }) => {
-          res.statusCode = status
-          res.setHeader('content-type', 'application/json; charset=utf-8')
-          res.end(JSON.stringify(body))
-        })
+        handleTokenRequest(url.searchParams, credentials)
+          .then(({ status, body }) => {
+            res.statusCode = status
+            res.setHeader('content-type', 'application/json; charset=utf-8')
+            res.end(JSON.stringify(body))
+          })
+          .catch((error: unknown) => {
+            console.error('не удалось обработать запрос токена', error)
+            res.statusCode = 500
+            res.setHeader('content-type', 'application/json; charset=utf-8')
+            res.end(JSON.stringify({ error: 'Внутренняя ошибка сервера токенов' }))
+          })
       })
     },
   }
