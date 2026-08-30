@@ -126,13 +126,38 @@ describe('Workspace — переподключение', () => {
     await waitFor(() => expect(collabEditorCalls.length).toBeGreaterThan(0))
     expect(getRoom().listenerCount(RoomEvent.Reconnecting)).toBeGreaterThan(0)
     expect(getRoom().listenerCount(RoomEvent.Reconnected)).toBeGreaterThan(0)
+    expect(getRoom().listenerCount(RoomEvent.Disconnected)).toBeGreaterThan(0)
 
     unmount()
 
     expect(getRoom().listenerCount(RoomEvent.Reconnecting)).toBe(0)
     expect(getRoom().listenerCount(RoomEvent.Reconnected)).toBe(0)
     expect(getRoom().listenerCount(RoomEvent.Connected)).toBe(0)
+    expect(getRoom().listenerCount(RoomEvent.Disconnected)).toBe(0)
     expect(getRoom().listenerCount(RoomEvent.ParticipantMetadataChanged)).toBe(0)
+  })
+
+  it('на терминальном Disconnected снимает баннер «Переподключение…» и сообщает о потере связи', async () => {
+    render(<Workspace room="interview-42" />)
+    await waitFor(() => expect(collabEditorCalls.length).toBeGreaterThan(0))
+
+    act(() => getRoom().emit(RoomEvent.Reconnecting))
+    expect(screen.getByRole('status')).toHaveTextContent('Переподключение')
+
+    // LiveKit исчерпал попытки: Disconnected наступает без Reconnected.
+    act(() => getRoom().emit(RoomEvent.Disconnected))
+
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('потеряна')
+  })
+
+  it('Disconnected без предшествующего Reconnecting тоже сообщает о потере связи', async () => {
+    render(<Workspace room="interview-42" />)
+    await waitFor(() => expect(collabEditorCalls.length).toBeGreaterThan(0))
+
+    act(() => getRoom().emit(RoomEvent.Disconnected))
+
+    expect(screen.getByRole('alert')).toHaveTextContent('потеряна')
   })
 })
 

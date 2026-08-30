@@ -5,6 +5,7 @@ body { margin: 0; font-family: system-ui, sans-serif; }
 .toolbar { display: flex; gap: 16px; align-items: center; padding: 8px 12px; border-bottom: 1px solid #ddd; }
 .toolbar .room { font-weight: 600; }
 .reconnect-banner { padding: 6px 12px; background: #fdf3d0; color: #7a5c00; font-size: 13px; text-align: center; }
+.reconnect-banner--lost { background: #fdecea; color: #c0392b; }
 .handle { background: #ddd; }
 .panels > .handle { width: 4px; cursor: col-resize; }
 .panels-vertical > .handle { height: 4px; cursor: row-resize; }

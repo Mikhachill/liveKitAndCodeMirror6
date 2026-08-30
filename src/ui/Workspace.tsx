@@ -46,13 +46,15 @@ interface CollabDoc {
   awareness: Awareness
 }
 
+type ConnectionStatus = 'connected' | 'reconnecting' | 'disconnected'
+
 export function Workspace({ room: roomName }: { room: string }) {
   const room = useRoomContext()
   const [role, setRole] = useState<Role>(() => parseRole(room.localParticipant.metadata))
   const [language, setLanguage] = useState<Language>('javascript')
   const [events, setEvents] = useState<RunEvent[]>([])
   const [running, setRunning] = useState(false)
-  const [reconnecting, setReconnecting] = useState(false)
+  const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('connected')
   const [collab, setCollab] = useState<CollabDoc | null>(null)
   const handle = useRef<RunHandle | null>(null)
 
@@ -75,23 +77,33 @@ export function Workspace({ room: roomName }: { room: string }) {
 
     // Комната может быть ещё не подключена в момент монтирования.
     if (room.state === 'connected') provider.connect()
-    const onConnected = () => provider.connect()
-    const onReconnecting = () => setReconnecting(true)
+    const onConnected = () => {
+      provider.connect()
+      setConnectionStatus('connected')
+    }
+    const onReconnecting = () => setConnectionStatus('reconnecting')
     // RoomEvent.Reconnected не сопровождается повторным Connected, поэтому
     // обмен векторами состояния запускаем здесь: он сам вычислит и
     // подтянет всё, что не доехало во время разрыва.
     const onReconnected = () => {
       provider.connect()
-      setReconnecting(false)
+      setConnectionStatus('connected')
     }
+    // Терминальное состояние: LiveKit исчерпал попытки переподключения (или
+    // разрыв произошёл без переподключения вовсе). Reconnected в этом
+    // случае не наступит — без отдельной обработки баннер «Переподключение…»
+    // повис бы навсегда.
+    const onDisconnected = () => setConnectionStatus('disconnected')
     room.on(RoomEvent.Connected, onConnected)
     room.on(RoomEvent.Reconnecting, onReconnecting)
     room.on(RoomEvent.Reconnected, onReconnected)
+    room.on(RoomEvent.Disconnected, onDisconnected)
 
     return () => {
       room.off(RoomEvent.Connected, onConnected)
       room.off(RoomEvent.Reconnecting, onReconnecting)
       room.off(RoomEvent.Reconnected, onReconnected)
+      room.off(RoomEvent.Disconnected, onDisconnected)
       provider.destroy()
       awareness.destroy()
       doc.destroy()
@@ -150,9 +162,14 @@ export function Workspace({ room: roomName }: { room: string }) {
         onRun={run}
         onStop={stop}
       />
-      {reconnecting ? (
+      {connectionStatus === 'reconnecting' ? (
         <div role="status" className="reconnect-banner">
           Переподключение…
+        </div>
+      ) : null}
+      {connectionStatus === 'disconnected' ? (
+        <div role="alert" className="reconnect-banner reconnect-banner--lost">
+          Связь с комнатой потеряна. Обновите страницу, чтобы переподключиться.
         </div>
       ) : null}
       <Group orientation="horizontal" className="panels">
