@@ -100,4 +100,32 @@ describe('App', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('токен отклонён')
     expect(screen.getByRole('button', { name: 'Войти' })).toBeInTheDocument()
   })
+
+  it('при отказе в доступе к камере/микрофону сессию не рвёт', async () => {
+    vi.mocked(fetchToken).mockResolvedValue('jwt')
+    render(<App />)
+    await join()
+    await screen.findByText('рабочий экран interview-42')
+
+    const onError = onErrorHandlers.at(-1)
+    expect(onError).toBeTypeOf('function')
+    act(() => onError?.(new DOMException('пользователь отклонил разрешение', 'NotAllowedError')))
+
+    // Сессия жива: рабочий экран остаётся, вход не появляется.
+    expect(screen.getByText('рабочий экран interview-42')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Войти' })).not.toBeInTheDocument()
+  })
+
+  it('при занятой камере (NotReadableError) сессию не рвёт', async () => {
+    vi.mocked(fetchToken).mockResolvedValue('jwt')
+    render(<App />)
+    await join()
+    await screen.findByText('рабочий экран interview-42')
+
+    const onError = onErrorHandlers.at(-1)
+    act(() => onError?.(new DOMException('устройство занято', 'NotReadableError')))
+
+    expect(screen.getByText('рабочий экран interview-42')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Войти' })).not.toBeInTheDocument()
+  })
 })
