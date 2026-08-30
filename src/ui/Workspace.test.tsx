@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as Y from 'yjs'
 import { Awareness } from 'y-protocols/awareness'
 import { RoomEvent } from 'livekit-client'
+import { LiveKitTransport } from '../sync/liveKitTransport'
 
 type Listener = (...args: unknown[]) => void
 
@@ -94,6 +95,45 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
+})
+
+describe('Workspace — переподключение', () => {
+  it('показывает баннер при Reconnecting и убирает его при Reconnected', async () => {
+    render(<Workspace room="interview-42" />)
+    await waitFor(() => expect(collabEditorCalls.length).toBeGreaterThan(0))
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+
+    act(() => getRoom().emit(RoomEvent.Reconnecting))
+    expect(screen.getByRole('status')).toHaveTextContent('Переподключение')
+
+    act(() => getRoom().emit(RoomEvent.Reconnected))
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('при Reconnected заново запрашивает синхронизацию (шлёт sync step в топик y-doc)', async () => {
+    const sendSpy = vi.spyOn(LiveKitTransport.prototype, 'send')
+    render(<Workspace room="interview-42" />)
+    await waitFor(() => expect(collabEditorCalls.length).toBeGreaterThan(0))
+    sendSpy.mockClear()
+
+    act(() => getRoom().emit(RoomEvent.Reconnected))
+
+    expect(sendSpy).toHaveBeenCalledWith('y-doc', expect.anything(), expect.anything())
+  })
+
+  it('снимает подписки на события комнаты при размонтировании', async () => {
+    const { unmount } = render(<Workspace room="interview-42" />)
+    await waitFor(() => expect(collabEditorCalls.length).toBeGreaterThan(0))
+    expect(getRoom().listenerCount(RoomEvent.Reconnecting)).toBeGreaterThan(0)
+    expect(getRoom().listenerCount(RoomEvent.Reconnected)).toBeGreaterThan(0)
+
+    unmount()
+
+    expect(getRoom().listenerCount(RoomEvent.Reconnecting)).toBe(0)
+    expect(getRoom().listenerCount(RoomEvent.Reconnected)).toBe(0)
+    expect(getRoom().listenerCount(RoomEvent.Connected)).toBe(0)
+    expect(getRoom().listenerCount(RoomEvent.ParticipantMetadataChanged)).toBe(0)
+  })
 })
 
 describe('Workspace — жизненный цикл документа', () => {

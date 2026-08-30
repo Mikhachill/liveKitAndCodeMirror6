@@ -52,6 +52,7 @@ export function Workspace({ room: roomName }: { room: string }) {
   const [language, setLanguage] = useState<Language>('javascript')
   const [events, setEvents] = useState<RunEvent[]>([])
   const [running, setRunning] = useState(false)
+  const [reconnecting, setReconnecting] = useState(false)
   const [collab, setCollab] = useState<CollabDoc | null>(null)
   const handle = useRef<RunHandle | null>(null)
 
@@ -75,10 +76,22 @@ export function Workspace({ room: roomName }: { room: string }) {
     // Комната может быть ещё не подключена в момент монтирования.
     if (room.state === 'connected') provider.connect()
     const onConnected = () => provider.connect()
+    const onReconnecting = () => setReconnecting(true)
+    // RoomEvent.Reconnected не сопровождается повторным Connected, поэтому
+    // обмен векторами состояния запускаем здесь: он сам вычислит и
+    // подтянет всё, что не доехало во время разрыва.
+    const onReconnected = () => {
+      provider.connect()
+      setReconnecting(false)
+    }
     room.on(RoomEvent.Connected, onConnected)
+    room.on(RoomEvent.Reconnecting, onReconnecting)
+    room.on(RoomEvent.Reconnected, onReconnected)
 
     return () => {
       room.off(RoomEvent.Connected, onConnected)
+      room.off(RoomEvent.Reconnecting, onReconnecting)
+      room.off(RoomEvent.Reconnected, onReconnected)
       provider.destroy()
       awareness.destroy()
       doc.destroy()
@@ -137,6 +150,11 @@ export function Workspace({ room: roomName }: { room: string }) {
         onRun={run}
         onStop={stop}
       />
+      {reconnecting ? (
+        <div role="status" className="reconnect-banner">
+          Переподключение…
+        </div>
+      ) : null}
       <Group orientation="horizontal" className="panels">
         <Panel defaultSize={70} minSize={30}>
           {collab ? (
