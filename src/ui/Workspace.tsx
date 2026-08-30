@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import * as Y from 'yjs'
 import { Awareness } from 'y-protocols/awareness'
 import { Group, Panel, Separator } from 'react-resizable-panels'
@@ -40,25 +40,36 @@ function toRoomLike(room: Room): RoomLike {
   }
 }
 
+interface CollabDoc {
+  doc: Y.Doc
+  awareness: Awareness
+}
+
 export function Workspace({ room: roomName }: { room: string }) {
   const room = useRoomContext()
   const role = parseRole(room.localParticipant.metadata)
   const [language, setLanguage] = useState<Language>('javascript')
   const [events, setEvents] = useState<RunEvent[]>([])
   const [running, setRunning] = useState(false)
+  const [collab, setCollab] = useState<CollabDoc | null>(null)
   const handle = useRef<RunHandle | null>(null)
 
-  const { doc, awareness } = useMemo(() => {
-    const created = new Y.Doc()
-    return { doc: created, awareness: new Awareness(created) }
-  }, [])
-
+  // Y.Doc и Awareness создаются и уничтожаются в одном и том же эффекте.
+  // В StrictMode эффект перезапускается сразу после первой очистки, а
+  // useMemo между этими прогонами не пересчитывается — второй прогон
+  // работал бы с уже уничтоженными объектами (Awareness.destroy() гасит
+  // её внутренний интервал навсегда, чужие курсоры переставали бы
+  // протухать). Поэтому жизненный цикл документа держится в состоянии, а
+  // не в useMemo, и полностью укладывается в границы эффекта.
   useEffect(() => {
+    const doc = new Y.Doc()
+    const awareness = new Awareness(doc)
     const provider = new LiveKitYjsProvider(doc, awareness, new LiveKitTransport(toRoomLike(room)))
     awareness.setLocalStateField('user', {
       name: room.localParticipant.name ?? 'участник',
       color: COLORS[doc.clientID % COLORS.length],
     })
+    setCollab({ doc, awareness })
 
     // Комната может быть ещё не подключена в момент монтирования.
     if (room.state === 'connected') provider.connect()
@@ -70,16 +81,18 @@ export function Workspace({ room: roomName }: { room: string }) {
       provider.destroy()
       awareness.destroy()
       doc.destroy()
+      setCollab(null)
     }
-  }, [room, doc, awareness])
+  }, [room])
 
   const tracks = useTracks([Track.Source.Camera], { onlySubscribed: false })
 
   const run = () => {
+    if (!collab) return
     handle.current?.cancel()
     setEvents([])
     setRunning(true)
-    handle.current = runCode(doc.getText('code').toString(), language, (event) => {
+    handle.current = runCode(collab.doc.getText('code').toString(), language, (event) => {
       if (event.type === 'done') setRunning(false)
       else setEvents((previous) => [...previous, event])
     })
@@ -105,7 +118,9 @@ export function Workspace({ room: roomName }: { room: string }) {
       />
       <Group orientation="horizontal" className="panels">
         <Panel defaultSize={70} minSize={30}>
-          <CollabEditor doc={doc} awareness={awareness} language={language} />
+          {collab ? (
+            <CollabEditor doc={collab.doc} awareness={collab.awareness} language={language} />
+          ) : null}
         </Panel>
         <Separator className="handle" />
         <Panel defaultSize={30} minSize={15} collapsible>

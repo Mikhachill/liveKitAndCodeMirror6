@@ -1,0 +1,136 @@
+// @vitest-environment jsdom
+import { StrictMode, type ReactNode } from 'react'
+import { cleanup, render, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as Y from 'yjs'
+import { Awareness } from 'y-protocols/awareness'
+
+type Listener = (...args: unknown[]) => void
+
+const { getRoom, resetRoom } = vi.hoisted(() => {
+  class FakeRoom {
+    state: 'connected' | 'disconnected' | 'reconnecting' = 'connected'
+    readonly localParticipant: {
+      identity: string
+      name: string
+      metadata: string | undefined
+      publishData: (...args: unknown[]) => Promise<void>
+    }
+
+    private readonly listeners = new Map<string, Set<Listener>>()
+
+    constructor(identity = 'me#abc') {
+      this.localParticipant = {
+        identity,
+        name: 'Михаил',
+        metadata: undefined,
+        publishData: () => Promise.resolve(),
+      }
+    }
+
+    on(event: string, callback: Listener): this {
+      const set = this.listeners.get(event) ?? new Set<Listener>()
+      set.add(callback)
+      this.listeners.set(event, set)
+      return this
+    }
+
+    off(event: string, callback: Listener): this {
+      this.listeners.get(event)?.delete(callback)
+      return this
+    }
+
+    listenerCount(event: string): number {
+      return this.listeners.get(event)?.size ?? 0
+    }
+
+    emit(event: string, ...args: unknown[]): void {
+      for (const callback of [...(this.listeners.get(event) ?? [])]) callback(...args)
+    }
+  }
+
+  let room = new FakeRoom()
+  return {
+    getRoom: (): FakeRoom => room,
+    resetRoom: (): void => {
+      room = new FakeRoom()
+    },
+  }
+})
+
+const { collabEditorCalls } = vi.hoisted(() => ({
+  collabEditorCalls: [] as { doc: Y.Doc; awareness: Awareness }[],
+}))
+
+vi.mock('@livekit/components-react', () => ({
+  useRoomContext: () => getRoom(),
+  useTracks: () => [],
+  GridLayout: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+  ParticipantTile: () => <div />,
+  ControlBar: () => <div />,
+}))
+
+vi.mock('react-resizable-panels', () => ({
+  Group: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+  Panel: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+  Separator: () => <div />,
+}))
+
+vi.mock('../editor/CollabEditor', () => ({
+  CollabEditor: ({ doc, awareness }: { doc: Y.Doc; awareness: Awareness }) => {
+    collabEditorCalls.push({ doc, awareness })
+    return <div data-testid="collab-editor" />
+  },
+}))
+
+import { Workspace } from './Workspace'
+
+beforeEach(() => {
+  resetRoom()
+  collabEditorCalls.length = 0
+})
+
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
+
+describe('Workspace — жизненный цикл документа', () => {
+  it('создаёт Y.Doc и Awareness и передаёт их в редактор', async () => {
+    render(<Workspace room="interview-42" />)
+    await waitFor(() => expect(collabEditorCalls.length).toBeGreaterThan(0))
+    const last = collabEditorCalls.at(-1)
+    expect(last?.doc).toBeInstanceOf(Y.Doc)
+    expect(last?.awareness).toBeInstanceOf(Awareness)
+  })
+
+  it('под StrictMode не остаётся с уничтоженными doc/awareness после двойного прогона эффектов', async () => {
+    const originalDocDestroy = Y.Doc.prototype.destroy
+    const destroyedDocs: Y.Doc[] = []
+    vi.spyOn(Y.Doc.prototype, 'destroy').mockImplementation(function (this: Y.Doc) {
+      destroyedDocs.push(this)
+      originalDocDestroy.call(this)
+    })
+
+    const originalAwarenessDestroy = Awareness.prototype.destroy
+    const destroyedAwareness: Awareness[] = []
+    vi.spyOn(Awareness.prototype, 'destroy').mockImplementation(function (this: Awareness) {
+      destroyedAwareness.push(this)
+      originalAwarenessDestroy.call(this)
+    })
+
+    render(
+      <StrictMode>
+        <Workspace room="interview-42" />
+      </StrictMode>,
+    )
+    await waitFor(() => expect(collabEditorCalls.length).toBeGreaterThan(0))
+
+    const last = collabEditorCalls.at(-1)
+    expect(last).toBeDefined()
+    expect(destroyedDocs).not.toContain(last?.doc)
+    expect(destroyedAwareness).not.toContain(last?.awareness)
+    // Awareness всё ещё живая: обновление локального состояния не бросает исключение.
+    expect(() => last?.awareness.setLocalStateField('user', { name: 'проверка' })).not.toThrow()
+  })
+})
