@@ -79,7 +79,7 @@ export class Reassembler {
     if (entry.chunks.length !== total) return null
     if (entry.chunks[index]) return null
 
-    entry.chunks[index] = chunk
+    entry.chunks[index] = chunk.slice()
     entry.received += 1
     entry.size += chunk.length
     entry.touchedAt = this.now()

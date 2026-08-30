@@ -144,6 +144,17 @@ describe('Reassembler', () => {
     expect(timed.pendingCount).toBe(1)
   })
 
+  it('копирует куски многочастного сообщения, не полагаясь на буфер кадра', () => {
+    const payload = bytes(250, 42)
+    const frames = frame(payload, 100)
+    const result = r.push(frames[0])
+    expect(result).toBeNull()
+    frames[0].fill(0)
+    r.push(frames[1])
+    const assembled = r.push(frames[2])
+    expect(assembled).toEqual(payload)
+  })
+
   it('порог нарезки по умолчанию оставляет запас под лимит LiveKit', () => {
     expect(MAX_PAYLOAD + FRAME_HEADER_SIZE).toBeLessThan(15000)
   })
