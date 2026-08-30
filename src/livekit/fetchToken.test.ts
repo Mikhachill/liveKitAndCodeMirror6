@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fetchToken } from './fetchToken'
 
 function stubFetch(response: { ok: boolean; status?: number; body: unknown }) {
-  const spy = vi.fn(async () => ({
+  const spy = vi.fn(async (_input: RequestInfo | URL) => ({
     ok: response.ok,
     status: response.status ?? (response.ok ? 200 : 400),
     json: async () => response.body,
